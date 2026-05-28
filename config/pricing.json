@@ -1,0 +1,18 @@
+{
+  "gpt-4o": {
+    "input_cost_per_million": 5.00,
+    "output_cost_per_million": 15.00
+  },
+  "claude-3-5-sonnet": {
+    "input_cost_per_million": 3.00,
+    "output_cost_per_million": 15.00
+  },
+  "gemini-1.5-pro": {
+    "input_cost_per_million": 1.25,
+    "output_cost_per_million": 5.00
+  },
+  "default": {
+    "input_cost_per_million": 2.00,
+    "output_cost_per_million": 10.00
+  }
+}
