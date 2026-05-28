@@ -2,7 +2,7 @@
 import httpx
 import time
 import random
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 ENDPOINT = "http://localhost:8000/api/v1/telemetry/trace"
 
@@ -31,9 +31,9 @@ def generate_mock_data():
 
     # Backdate timestamps randomly over the last few hours to seed trend graphs
     backdate_seconds = random.randint(0, 3600 * 6)
-    #timestamp = (datetime.utcnow() - timedelta(seconds=backdate_seconds)).isoformat()
-    # Modern, timezone-aware UTC acquisition
-    timestamp = (datetime.now(datetime.UTC) - timedelta(seconds=backdate_seconds)).isoformat()
+    # FIX: Explicitly use timezone.utc to remain compliant across Windows environments
+    timestamp = (datetime.now(timezone.utc) - timedelta(seconds=backdate_seconds)).isoformat()
+
     if scenario == "clean":
         prompt, response = random.choice(clean_prompts)
         payload = {
@@ -71,10 +71,10 @@ def generate_mock_data():
             "response_text": "Corporate alpha outperformed projections by 400% based on imaginary parameters...",
             "prompt_tokens": random.randint(50, 100),
             "completion_tokens": random.randint(120, 300),
-            "latency_ms": round(random.uniform(1200.0, 3500.0), 2),  # High latency spike
+            "latency_ms": round(random.uniform(1200.0, 3500.0), 2),
             "timestamp": timestamp,
             "reliability": {
-                "hallucination_score": round(random.uniform(0.65, 0.95), 2),  # Dangerous hallucination indicators
+                "hallucination_score": round(random.uniform(0.65, 0.95), 2),
                 "groundedness_score": round(random.uniform(0.10, 0.35), 2),
                 "retrieval_precision": round(random.uniform(0.20, 0.40), 2)
             }
@@ -100,11 +100,10 @@ def run_simulation(iterations=30):
             except Exception as e:
                 print(f"💥 Connection issue: {str(e)}")
 
-            # Tiny sleep to mimic standard distributed traffic incoming requests
             time.sleep(0.1)
 
     print(
-        f"\n✅ Simulation processing run complete. Successfully ingested {success_count} structural metrics into DuckDB cluster database storage.")
+        f"\n✅ Simulation processing run complete. Successfully ingested {success_count} structural metrics into DuckDB.")
 
 
 if __name__ == "__main__":
