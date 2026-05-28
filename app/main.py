@@ -4,10 +4,10 @@ from fastapi import FastAPI, status
 from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import settings
 from app.api.v1.telemetry import router as telemetry_router
-# Import database initialization configurations
+# Import our new analytics router module
+from app.api.v1.analytics import router as analytics_router
 from app.core.database import init_db
 
-# Wire standard startup lifespan configurations
 app = FastAPI(
     title=settings.PROJECT_NAME,
     version=settings.VERSION,
@@ -16,7 +16,6 @@ app = FastAPI(
 
 @app.on_event("startup")
 def on_startup():
-    # Trigger database schema verifications automatically on boot
     init_db()
 
 app.add_middleware(
@@ -27,7 +26,9 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# Register both sub-routers under our standard version prefix
 app.include_router(telemetry_router, prefix=settings.API_V1_STR)
+app.include_router(analytics_router, prefix=settings.API_V1_STR)
 
 @app.get("/health", status_code=status.HTTP_200_OK, tags=["System Health"])
 async def health_check():
