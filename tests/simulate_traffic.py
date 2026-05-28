@@ -31,8 +31,9 @@ def generate_mock_data():
 
     # Backdate timestamps randomly over the last few hours to seed trend graphs
     backdate_seconds = random.randint(0, 3600 * 6)
-    timestamp = (datetime.utcnow() - timedelta(seconds=backdate_seconds)).isoformat()
-
+    #timestamp = (datetime.utcnow() - timedelta(seconds=backdate_seconds)).isoformat()
+    # Modern, timezone-aware UTC acquisition
+    timestamp = (datetime.now(datetime.UTC) - timedelta(seconds=backdate_seconds)).isoformat()
     if scenario == "clean":
         prompt, response = random.choice(clean_prompts)
         payload = {
