@@ -2,10 +2,15 @@
 from fastapi import APIRouter, HTTPException, status
 from app.core.database import get_db_connection
 from app.core.config import settings
+from app.services.drift_detector import DriftDetectorService
 
+# CRITICAL: This establishes the router variable instance that FastAPI looks for!
 router = APIRouter(prefix="/analytics", tags=["System Analytics"])
 
 
+# ============================================================================
+# WEEK 8 FEATURE: FINANCIAL COSTS SUMMARY ENDPOINT
+# ============================================================================
 @router.get("/costs/summary")
 async def get_cost_summary():
     """
@@ -13,11 +18,8 @@ async def get_cost_summary():
     financial metrics, tracking cost distributions across all model entities.
     """
     try:
-        # Fetch pricing configurations to pass directly into our SQL engine
         pm = settings.PRICING_MATRIX
 
-        # Build dynamic SQL conditional branches based on config weights
-        # This allows financial updates in pricing.json to reflect instantly without updating database rows
         sql_case_input = "CASE "
         sql_case_output = "CASE "
         for model_name, rates in pm.items():
@@ -25,14 +27,12 @@ async def get_cost_summary():
                 sql_case_input += f"WHEN model_name = '{model_name}' THEN (prompt_tokens / 1000000.0) * {rates['input_cost_per_million']} "
                 sql_case_output += f"WHEN model_name = '{model_name}' THEN (completion_tokens / 1000000.0) * {rates['output_cost_per_million']} "
 
-        # Handle structural fallbacks
         default_in = pm.get("default", {}).get("input_cost_per_million", 2.00)
         default_out = pm.get("default", {}).get("output_cost_per_million", 10.00)
         sql_case_input += f"ELSE (prompt_tokens / 1000000.0) * {default_in} END"
         sql_case_output += f"ELSE (completion_tokens / 1000000.0) * {default_out} END"
 
         with get_db_connection() as conn:
-            # 1. Calculate overall global statistics
             summary_query = f"""
                 SELECT 
                     COUNT(*) as total_calls,
@@ -45,7 +45,6 @@ async def get_cost_summary():
             """
             summary_res = conn.execute(summary_query).fetchone()
 
-            # 2. Extract metrics split by model types
             breakdown_query = f"""
                 SELECT 
                     model_name,
@@ -57,7 +56,6 @@ async def get_cost_summary():
             """
             breakdown_res = conn.execute(breakdown_query).fetchall()
 
-        # Cleanly map our database array response back into JSON
         model_breakdown = {}
         for row in breakdown_res:
             model_breakdown[row[0]] = {
@@ -78,9 +76,66 @@ async def get_cost_summary():
             },
             "model_distribution": model_breakdown
         }
-
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Failed to generate financial analytics metrics: {str(e)}"
+        )
+
+
+# ============================================================================
+# WEEK 9 FEATURE: SYSTEM PERFORMANCE DRIFT ENDPOINT
+# ============================================================================
+@router.get("/drift")
+async def get_system_drift_analysis(window_size: int = 5, baseline_size: int = 20):
+    """
+    Queries historical trace timelines using windowing states to execute
+    Z-Score statistical degradation monitoring across core AI reliability indexes.
+    """
+    try:
+        with get_db_connection() as conn:
+            raw_data = conn.execute("""
+                SELECT latency_ms, hallucination_score, groundedness_score 
+                FROM traces 
+                ORDER BY timestamp ASC;
+            """).fetchall()
+
+        if len(raw_data) < (window_size + 2):
+            return {
+                "status": "insufficient_data",
+                "message": f"Requires a minimum of {window_size + 2} recorded traces to execute statistical matrix.",
+                "total_records_found": len(raw_data)
+            }
+
+        latencies = [row[0] for row in raw_data if row[0] is not None]
+        hallucinations = [row[1] for row in raw_data if row[1] is not None]
+        groundedness = [row[2] for row in raw_data if row[2] is not None]
+
+        baseline_slice_lat = latencies[-baseline_size - window_size: -window_size]
+        window_slice_lat = latencies[-window_size:]
+
+        baseline_slice_hal = hallucinations[-baseline_size - window_size: -window_size]
+        window_slice_hal = hallucinations[-window_size:]
+
+        baseline_slice_grd = groundedness[-baseline_size - window_size: -window_size]
+        window_slice_grd = groundedness[-window_size:]
+
+        latency_drift = DriftDetectorService.analyze_metric_degradation(window_slice_lat, baseline_slice_lat)
+        hallucination_drift = DriftDetectorService.analyze_metric_degradation(window_slice_hal, baseline_slice_hal)
+        groundedness_drift = DriftDetectorService.analyze_metric_degradation(window_slice_grd, baseline_slice_grd)
+
+        return {
+            "metrics_analyzed": len(raw_data),
+            "window_size_configured": window_size,
+            "baseline_size_configured": baseline_size,
+            "drift_report": {
+                "system_latency": latency_drift,
+                "ai_hallucination_index": hallucination_drift,
+                "ai_groundedness_index": groundedness_drift
+            }
+        }
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Failed to generate statistical drift matrix endpoints: {str(e)}"
         )
